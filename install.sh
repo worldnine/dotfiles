@@ -75,20 +75,19 @@ install_gemini() {
 # skills: 各エージェントのスキルディレクトリへ配布（正本は dotfiles/skills/）
 install_skills() {
     echo "  skills をセットアップ中..."
-    # dotfiles/skills/ 以下の全スキルを配布
-    # pi / Claude Code はシンボリックリンクで正本を参照
-    # Codex はシンボリックリンク非対応のためコピー
+    # スキルの配布は skillshare が管理する（~/.config/skillshare/skills が正本、各ハーネスへ
+    # symlink）。ここで直接リンクやコピーを作ると二重管理になり、コピー側が古くなる。
+    if command -v skillshare >/dev/null 2>&1; then
+        skillshare sync
+        return
+    fi
+    echo "    skillshare が見つからないため、dotfiles/skills を直接リンクします"
     for skill in "$DOTFILES_DIR"/skills/*/; do
         [ -d "$skill" ] || continue
         name="$(basename "$skill")"
-        mkdir -p "$HOME/.pi/agent/skills"
+        mkdir -p "$HOME/.pi/agent/skills" "$HOME/.claude/skills"
         ln -sfn "$skill" "$HOME/.pi/agent/skills/$name"
-        mkdir -p "$HOME/.claude/skills"
         ln -sfn "$skill" "$HOME/.claude/skills/$name"
-        mkdir -p "$HOME/.codex/skills"
-        rm -rf "$HOME/.codex/skills/$name"
-        cp -R "$skill" "$HOME/.codex/skills/$name"
-        echo "    $name を配布しました"
     done
 }
 
