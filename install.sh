@@ -45,6 +45,13 @@ install_codex() {
     fi
 }
 
+# pi: 安定ファイルはシンボリックリンク（~/.pi/agent 配下は pi が書き込むためディレクトリごとは stow しない）
+install_pi() {
+    echo "  pi をセットアップ中..."
+    mkdir -p "$HOME/.pi/agent"
+    ln -sf "$DOTFILES_DIR/pi/AGENTS.md" "$HOME/.pi/agent/AGENTS.md"
+}
+
 # gemini: 安定ファイルはシンボリックリンク、CLI自動書き込み対象はコピー
 install_gemini() {
     echo "  gemini をセットアップ中..."
@@ -100,8 +107,9 @@ for pkg in "${PACKAGES[@]}"; do
     fi
 done
 
-# codex/gemini は個別にセットアップ
+# codex/gemini/pi は個別にセットアップ
 install_codex
+install_pi
 install_gemini
 
 # スキル配布と textlint 設定
