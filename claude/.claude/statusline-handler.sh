@@ -30,8 +30,15 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # bun のパス補完（シェルプロファイルが未ロードの環境用）
 [ -d "$HOME/.bun/bin" ] && export PATH="$HOME/.bun/bin:$PATH"
 
-USAGE_CACHE="/tmp/claude-statusline-usage.json"
+USAGE_CACHE="${CLAUDE_STATUSLINE_USAGE_CACHE:-/tmp/claude-statusline-usage.json}"
 USAGE_CACHE_TTL=60  # キャッシュ有効期間（秒）
+# usage APIにレート制限で断られたときの「次に呼んでよい時刻(unix秒) 断られた回数」。
+# herdr-usageのレポーター（usage-api.ts）と共有し、どちらかが断られたらもう一方もその時刻まで
+# 呼ばない。断られているあいだに表示を描き直すたび呼び直すと、制限が解けないため。
+# 待つ時間は1分→2分→4分…最大15分で、APIのRetry-Afterが長ければそれに従う。成功したら「0 0」
+USAGE_RETRY="${CLAUDE_USAGE_RETRY_FILE:-/tmp/claude-usage-retry}"
+USAGE_RETRY_BASE=60
+USAGE_RETRY_MAX=900
 CONTEXT_MAX_TOKENS=200000  # コンテキスト制限の概算値（トークン数表示の概算用）
 BAR_RENDERER="${SCRIPT_DIR}/bar-renderer.ts"  # 高解像度バーレンダラー（bun実行）
 
@@ -117,20 +124,63 @@ truncate_path() {
     esac
 }
 
+# 共有の待ち時間の中なら0を返す（呼ばずに待つ）
+usage_retry_waiting() {
+    local until=0 count=0
+    [ -f "$USAGE_RETRY" ] && read -r until count < "$USAGE_RETRY" 2>/dev/null
+    [ "$(date +%s)" -lt "${until:-0}" ] 2>/dev/null
+}
+
+# レート制限で断られた: 次に呼んでよい時刻を延ばす。$1 は Retry-After（秒。無ければ空）
+usage_retry_fail() {
+    local until=0 count=0 n wait
+    [ -f "$USAGE_RETRY" ] && read -r until count < "$USAGE_RETRY" 2>/dev/null
+    count=$(( ${count:-0} + 1 ))
+    n=$(( count - 1 )); [ "$n" -gt 10 ] && n=10
+    wait=$(( USAGE_RETRY_BASE << n ))
+    [ "$wait" -gt "$USAGE_RETRY_MAX" ] && wait=$USAGE_RETRY_MAX
+    case "${1:-}" in
+        ''|*[!0-9]*) ;;
+        *) [ "$1" -gt "$wait" ] && wait=$1 ;;
+    esac
+    printf '%s %s\n' "$(( $(date +%s) + wait ))" "$count" > "$USAGE_RETRY.$$" && mv -f "$USAGE_RETRY.$$" "$USAGE_RETRY"
+}
+
+# 成功: 待ちを解く（待っていなければ書かない）
+usage_retry_ok() {
+    local until=0 count=0
+    [ -f "$USAGE_RETRY" ] && read -r until count < "$USAGE_RETRY" 2>/dev/null
+    [ "${until:-0}" = 0 ] && [ "${count:-0}" = 0 ] && return 0
+    printf '0 0\n' > "$USAGE_RETRY.$$" && mv -f "$USAGE_RETRY.$$" "$USAGE_RETRY"
+}
+
 # Usage API からデータ取得
 # macOS Keychain から OAuth トークンを取得し、利用率エンドポイントを呼び出す
 fetch_usage() {
-    local creds token response
+    local creds token raw headers response status retry_after
+    usage_retry_waiting && return 1
     creds=$(security find-generic-password -s "Claude Code-credentials" -w 2>/dev/null) || return 1
     token=$(echo "$creds" | jq -r '.claudeAiOauth.accessToken') || return 1
     [ -z "$token" ] || [ "$token" = "null" ] && return 1
-    response=$(curl -s --max-time 3 "https://api.anthropic.com/api/oauth/usage" \
+    raw=$(curl -s -i --max-time 3 "https://api.anthropic.com/api/oauth/usage" \
         -H "Authorization: Bearer $token" \
         -H "anthropic-beta: oauth-2025-04-20" \
         -H "Content-Type: application/json" 2>/dev/null) || return 1
+    # ヘッダーと本文に分ける（-i で付くヘッダーは CRLF の空行で終わる）
+    headers=${raw%%$'\r\n\r\n'*}
+    response=${raw#*$'\r\n\r\n'}
+    status=$(printf '%s\n' "$headers" | head -1 | tr -d '\r' | awk '{print $2}')
+    if [ "$status" = "429" ] || echo "$response" | jq -r '.error.message // empty' 2>/dev/null | grep -qi 'rate.\{0,1\}limit'; then
+        retry_after=$(printf '%s\n' "$headers" | tr -d '\r' | awk -F': *' 'tolower($1)=="retry-after" {print $2; exit}')
+        usage_retry_fail "$retry_after"
+        return 1
+    fi
+    # 200以外やエラーの本文はキャッシュに書かない（前の値を出し続ける）
+    [ "$status" = "200" ] || return 1
     if echo "$response" | jq -e '.error' >/dev/null 2>&1; then
         return 1
     fi
+    usage_retry_ok
     echo "$response" > "$USAGE_CACHE"
 }
 
