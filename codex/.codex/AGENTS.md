@@ -4,6 +4,7 @@ Please provide all answers in Japanese
 
 - `HC_TERMINAL_ID`がある環境では、旧herdr用のコマンド手順は使わず、操作前に`hc --skill`を読む。画面を操作するときは`herdr-app --skill`も読む。
 - hc環境ではペイン単位のリネームはできない。タスクを把握したら`herdr-app do tab.rename`でタブ名を短い英語タイトルにする（1タスク1回、方向転換時のみ更新）
+    - `id`を省くと、自分のタブではなくフォーカス中のタブ（ほかのエージェントのものもある）の名前が変わる。`hc get $HC_TERMINAL_ID`の`labels."herdr.tab"`で自分のタブIDを調べ、`herdr-app do tab.rename '{"id":"<タブID>","name":"..."}'`のように必ず渡す
 
 ## Herdr pane renaming
 
