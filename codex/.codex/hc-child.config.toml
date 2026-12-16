@@ -1,0 +1,7 @@
+# hcの子としてCodexを起動するときの設定。
+# 使い方: codex --no-daemon -p hc-child
+# 既定のsandboxではhcのunix socketに接続できず、子からの`hc send`が失敗するため、ネットワークを許可する。
+sandbox_mode = "workspace-write"
+
+[sandbox_workspace_write]
+network_access = true

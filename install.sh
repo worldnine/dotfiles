@@ -36,6 +36,7 @@ install_codex() {
     # 安定ファイル → シンボリックリンク
     ln -sf "$DOTFILES_DIR/codex/.codex/AGENTS.md" "$HOME/.codex/AGENTS.md"
     ln -sf "$DOTFILES_DIR/codex/.codex/notify_macos.sh" "$HOME/.codex/notify_macos.sh"
+    ln -sf "$DOTFILES_DIR/codex/.codex/hc-child.config.toml" "$HOME/.codex/hc-child.config.toml"
     # CLI自動書き込み対象 → コピー（既存があればスキップ）
     if [ ! -f "$HOME/.codex/config.toml" ]; then
         cp "$DOTFILES_DIR/codex/.codex/config.toml" "$HOME/.codex/config.toml"

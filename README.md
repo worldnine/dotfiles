@@ -23,7 +23,7 @@
 CLIが設定ファイルに自動書き込みするため、stow ではなくファイル単位で管理。
 
 - **codex** - OpenAI Codex
-  - `AGENTS.md`, `notify_macos.sh` → シンボリックリンク
+  - `AGENTS.md`, `notify_macos.sh`, `hc-child.config.toml` → シンボリックリンク
   - `config.toml` → コピー（CLI自動書き込み対象）
 - **gemini** - Gemini CLI
   - `GEMINI.md` → シンボリックリンク
